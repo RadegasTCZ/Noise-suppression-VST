@@ -2,7 +2,7 @@
 
 <JUCERPROJECT id="t02prj" name="NoiseSuppressionTests" projectType="consoleapp"
               useAppConfig="0" addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1"
-              cppLanguageStandard="20" version="2.0.0" companyName="RadegasTCZ">
+              cppLanguageStandard="20" version="2.1.0" companyName="RadegasTCZ">
   <MAINGROUP id="t02mgr" name="NoiseSuppressionTests">
     <GROUP id="t02g01" name="Tests">
       <FILE id="t02a01" name="TestMain.cpp" compile="1" resource="0" file="TestMain.cpp"/>
