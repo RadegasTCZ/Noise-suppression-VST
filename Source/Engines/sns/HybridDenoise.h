@@ -60,6 +60,10 @@ struct HybridDenoiseState {
     /* nsp patch: overlap-add memory of the residual output of
        hybrid_denoise_process_frame_dual (appended; earlier members unchanged) */
     float residual_synthesis_mem[HD_FRAME_SIZE];
+
+    /* nsp patch: 1 (set by hybrid_denoise_init) = apply hybrid_denoise_fill_holes to the band
+       gains before interpolation. Tests set 0 to compare against the frozen v2.4.0 reference. */
+    int hole_fill;
 };
 
 void hybrid_denoise_init(HybridDenoiseState *st);
@@ -70,3 +74,6 @@ void hybrid_denoise_process_frame(HybridDenoiseState *st, float *out, const floa
    overlap-add memory: out = gf*X (as residual_mode 0), residual = (1-gf)*X (as
    residual_mode 1). residual_mode is ignored. in may alias out; residual must not. */
 void hybrid_denoise_process_frame_dual(HybridDenoiseState *st, float *out, float *residual, const float *in);
+
+/* nsp patch: SNS v2.2.1 raise-only spectral hole filling, in place on HD_NB_BANDS band gains. */
+void hybrid_denoise_fill_holes(float *gain);

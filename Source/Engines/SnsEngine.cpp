@@ -40,13 +40,14 @@ void SnsEngine::prepare (int channels)
    (analysis_mem, synthesis_mem, S, Smin, Stmp, noise, ps, prior, post, gain, lastg,
    last_ps, Pframe, nb_adapt, min_count, display_noise_db, residual_synthesis_mem),
    then noise[i] = 1e-4f and lastg[i] = 1.0f. The kissfft configs are kept (init would
-   allocate new ones); suppress_db and residual_mode are parameters and are kept. */
+   allocate new ones); suppress_db, residual_mode and hole_fill are parameters and are kept. */
 void SnsEngine::resetState (HybridDenoiseState& st) noexcept
 {
     const kiss_fftr_cfg fwd = st.fft_fwd;
     const kiss_fftr_cfg inv = st.fft_inv;
     const float suppress = st.suppress_db;
     const int residualMode = st.residual_mode;
+    const int holeFill = st.hole_fill;
 
     std::memset (&st, 0, sizeof (st));
 
@@ -54,6 +55,7 @@ void SnsEngine::resetState (HybridDenoiseState& st) noexcept
     st.fft_inv = inv;
     st.suppress_db = suppress;
     st.residual_mode = residualMode;
+    st.hole_fill = holeFill;
     for (int i = 0; i < HD_NB_BANDS; ++i)
     {
         st.noise[i] = 1e-4f;

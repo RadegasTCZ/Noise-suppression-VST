@@ -125,6 +125,7 @@ void hybrid_denoise_init(HybridDenoiseState *st) {
     hd_init_window();
 
     st->suppress_db = -20.0f;
+    st->hole_fill = 1;
 
     for (int i = 0; i < HD_NB_BANDS; i++) {
         st->noise[i] = 1e-4f;
@@ -135,6 +136,35 @@ void hybrid_denoise_init(HybridDenoiseState *st) {
 void hybrid_denoise_cleanup(HybridDenoiseState *st) {
     if (st->fft_fwd) { free(st->fft_fwd); st->fft_fwd = nullptr; }
     if (st->fft_inv) { free(st->fft_inv); st->fft_inv = nullptr; }
+}
+
+/* nsp patch: SNS v2.2.1's spectral hole filling, dropped in the v2.4.0 rewrite and restored
+   here (v2.2.1 step 9, same numbers). Raise-only: each pass lifts a band to the [0.25 0.5 0.25]
+   average of itself and its neighbours when that is higher, so a band gain is never lowered.
+   It fills isolated low-gain bands during speech (the "watery" holes) and leaves an all-floor
+   pause untouched. 3 passes over all bands, then 2 more over the upper half. */
+void hybrid_denoise_fill_holes(float *gain) {
+    for (int pass = 0; pass < 3; pass++) {
+        float temp[HD_NB_BANDS];
+        for (int i = 0; i < HD_NB_BANDS; i++) {
+            float left  = (i > 0)               ? gain[i - 1] : gain[i];
+            float right = (i < HD_NB_BANDS - 1) ? gain[i + 1] : gain[i];
+            float smoothed = 0.25f * left + 0.5f * gain[i] + 0.25f * right;
+            temp[i] = std::max(gain[i], smoothed);
+        }
+        std::memcpy(gain, temp, HD_NB_BANDS * sizeof(float));
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        float temp[HD_NB_BANDS];
+        std::memcpy(temp, gain, HD_NB_BANDS * sizeof(float));
+        for (int i = HD_NB_BANDS / 2; i < HD_NB_BANDS; i++) {
+            float left  = gain[i - 1];
+            float right = (i < HD_NB_BANDS - 1) ? gain[i + 1] : gain[i];
+            float smoothed = 0.25f * left + 0.5f * gain[i] + 0.25f * right;
+            temp[i] = std::max(gain[i], smoothed);
+        }
+        std::memcpy(gain, temp, HD_NB_BANDS * sizeof(float));
+    }
 }
 
 /* nsp patch (Noise Suppression 2.0): overlap-add synthesis factored out of step 10
@@ -382,6 +412,10 @@ static void hd_process_frame(HybridDenoiseState *st, float *out, float *residual
             gain[i] = std::pow(GH1, p) * std::pow(GH0, 1.0f - p);
         }
     }
+
+    /* nsp patch: spectral hole filling (restored from SNS v2.2.1, see hybrid_denoise_fill_holes) */
+    if (st->hole_fill)
+        hybrid_denoise_fill_holes(gain);
 
     /* 9. Interpolate band gains to full spectrum and apply */
     float gf[HD_FREQ_SIZE];

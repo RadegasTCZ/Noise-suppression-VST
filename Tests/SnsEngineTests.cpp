@@ -65,13 +65,15 @@ private:
     {
         const auto in = noiseAndTone (200, 11);
 
-        beginTest ("patched hybrid_denoise_process_frame is bit-identical to the frozen reference (v2.4.0 + window fix; residual_mode 0 and 1)");
+        beginTest ("patched hybrid_denoise_process_frame with hole_fill 0 is bit-identical to the frozen reference (v2.4.0 + window fix; residual_mode 0 and 1)");
         for (int mode = 0; mode <= 1; ++mode)
         {
             auto ref = std::make_unique<RefHybridDenoiseState>();
             auto cur = std::make_unique<HybridDenoiseState>();
             ref_hybrid_denoise_init (ref.get());
             hybrid_denoise_init (cur.get());
+            expectEquals (cur->hole_fill, 1, "hole filling is on by default");
+            cur->hole_fill = 0;                            // the reference is v2.4.0, which has none
             ref->residual_mode = cur->residual_mode = mode;
             ref->suppress_db = cur->suppress_db = -25.0f;
 
@@ -125,6 +127,7 @@ private:
             auto cur = std::make_unique<HybridDenoiseState>();
             v240_hybrid_denoise_init (orig.get());
             hybrid_denoise_init (cur.get());
+            cur->hole_fill = 0;                            // measures the window fix alone
             orig->suppress_db = cur->suppress_db = -20.0f;
 
             std::vector<float> a (sp.size()), b (sp.size());
@@ -143,6 +146,68 @@ private:
             logMessage ("SNS output rms: v2.4.0 window " + juce::String (dbOrig, 4) + " dBFS, fixed window "
                         + juce::String (dbFixed, 4) + " dBFS, diff " + juce::String (dbFixed - dbOrig, 4) + " dB");
             expect (std::abs (dbFixed - dbOrig) <= 0.05f);
+        }
+
+        holeFillTests();
+    }
+
+    void holeFillTests()
+    {
+        beginTest ("hole filling: a one-band hole is filled, nothing is lowered, a flat gain is unchanged");
+        {
+            float flat[HD_NB_BANDS], g[HD_NB_BANDS], orig[HD_NB_BANDS];
+            for (int i = 0; i < HD_NB_BANDS; ++i)
+                flat[i] = g[i] = orig[i] = 0.1f;
+            hybrid_denoise_fill_holes (flat);
+            int flatChanged = 0;
+            for (int i = 0; i < HD_NB_BANDS; ++i)
+                flatChanged += flat[i] != 0.1f ? 1 : 0;
+            expectEquals (flatChanged, 0, "an all-floor (pause) gain must stay exactly as it is");
+
+            for (int i = 0; i < HD_NB_BANDS; ++i)
+                g[i] = orig[i] = 1.0f;                       // speech: full gain everywhere ...
+            g[10] = orig[10] = 0.01f;                        // ... except one hole low down
+            g[30] = orig[30] = 0.01f;                        // ... and one in the upper half
+            hybrid_denoise_fill_holes (g);
+            int lowered = 0;
+            for (int i = 0; i < HD_NB_BANDS; ++i)
+                lowered += g[i] < orig[i] ? 1 : 0;
+            expectEquals (lowered, 0, "raise-only: no band may be lowered");
+            expect (g[10] > 0.5f, "lower hole filled: " + juce::String (g[10]));
+            expect (g[30] > g[10], "upper half gets 2 extra passes: " + juce::String (g[30]) + " vs " + juce::String (g[10]));
+
+            // a 1-band notch in a ramp: also raised, neighbours untouched below their own value
+            float r[HD_NB_BANDS];
+            for (int i = 0; i < HD_NB_BANDS; ++i)
+                r[i] = 0.05f + 0.02f * (float) i;
+            const float before = r[20];
+            r[20] = 0.0f;
+            hybrid_denoise_fill_holes (r);
+            expect (r[20] >= 0.5f * before, "notch in a ramp raised to " + juce::String (r[20]));
+        }
+
+        beginTest ("hole filling in the pipeline: speech output not quieter, noise-only output unchanged");
+        {
+            const auto measure = [] (const std::vector<float>& x, int fill)
+            {
+                auto st = std::make_unique<HybridDenoiseState>();
+                hybrid_denoise_init (st.get());
+                st->hole_fill = fill;
+                st->suppress_db = -40.0f;
+                std::vector<float> y (x.size());
+                for (size_t pos = 0; pos + (size_t) F <= x.size(); pos += (size_t) F)
+                    hybrid_denoise_process_frame (st.get(), y.data() + pos, x.data() + pos);
+                hybrid_denoise_cleanup (st.get());
+                return nsp::test::rmsDb (y.data() + R / 2, (int) y.size() - R / 2);   // skip start-up
+            };
+            const auto sp = speechLike (4 * R, 31);
+            const float spOff = measure (sp, 0), spOn = measure (sp, 1);
+            const auto noise = nsp::test::whiteNoise (4 * R, 0.05f, 7);
+            const float nOff = measure (noise, 0), nOn = measure (noise, 1);
+            logMessage ("hole fill at -40 dB: speech " + juce::String (spOff, 3) + " -> " + juce::String (spOn, 3)
+                        + " dBFS, noise " + juce::String (nOff, 3) + " -> " + juce::String (nOn, 3) + " dBFS");
+            expect (spOn >= spOff - 0.01f, "speech output must not get quieter");
+            expect (std::abs (nOn - nOff) <= 0.5f, "noise-only output level unchanged");
         }
     }
 

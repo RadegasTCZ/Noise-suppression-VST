@@ -11,7 +11,7 @@ you can switch between them while audio plays (10 ms crossfade, no click, no lat
 | Engine | What it is |
 |---|---|
 | **Classic** ("Classic Speex" in the plugin) | SpeexDSP's `speex_preprocess` noise suppressor, as in v1.x (now at 48 kHz, 10 ms frames). |
-| **SNS** ("SNS v2" in the plugin, default) | Spectral Noise Suppressor v2.4: 40-band ERB analysis, decision-directed a-priori SNR, EM gain and OMLSA speech-probability interpolation. Shows its noise-floor estimate. |
+| **SNS** ("SNS v2" in the plugin, default) | Spectral Noise Suppressor v2.4: 40-band ERB analysis, decision-directed a-priori SNR, EM gain, OMLSA speech-probability interpolation and spectral hole filling (fewer "watery" dropouts in speech). Shows its noise-floor estimate. |
 | **WebRTC NS** | The noise suppressor from WebRTC's audio processing module, run exactly as WebRTC runs it at 48 kHz (three-band split, 10 ms frames). Four levels: 6, 12, 18, 21 dB. |
 | **RNNoise** | Xiph's recurrent-neural-network noise suppressor (model `0a8755f8`). Two models: **Standard** and **Light** (same network size, sparser weights, about half the CPU). |
 | **DeepFilterNet** | DeepFilterNet3 (Schröter et al.), a neural full-band suppressor ported to C++; the strongest engine and the heaviest on CPU. Three strengths: Gentle (12 dB), Normal (24 dB), Strong (80 dB + post-filter). |
